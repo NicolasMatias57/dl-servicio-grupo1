@@ -1,0 +1,33 @@
+{
+  "hardware": "Intel64 Family 6 Model 167 Stepping 1, GenuineIntel | 12 vCPUs | Windows 11",
+  "baseline_unfused_fp32": {
+    "artifact": "mobilenetv2_baseline_fp32.onnx",
+    "size_mb": 8.73,
+    "p50_ms": 10.53,
+    "p95_ms": 11.81,
+    "mean_ms": 10.76,
+    "throughput_req_s": 93.0,
+    "ram_mb": 79.1,
+    "n_requests": 100
+  },
+  "optimized_fused_fp32": {
+    "artifact": "mobilenetv2_opt_fp32.onnx",
+    "size_mb": 8.45,
+    "p50_ms": 2.04,
+    "p95_ms": 2.7,
+    "mean_ms": 2.13,
+    "throughput_req_s": 469.6,
+    "ram_mb": 81.3,
+    "n_requests": 100
+  },
+  "optimized_quantized_int8": {
+    "artifact": "mobilenetv2_quant_int8.onnx",
+    "size_mb": 2.41,
+    "p50_ms": 3.82,
+    "p95_ms": 4.57,
+    "mean_ms": 3.93,
+    "throughput_req_s": 254.4,
+    "ram_mb": 76.7,
+    "n_requests": 100
+  }
+}

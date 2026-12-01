@@ -10,14 +10,13 @@ import io
 import logging
 import os
 import time
-from typing import Any
+from typing import Annotated, Any
 
 import numpy as np
 import onnxruntime as ort
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 
-# Configuración de logging estructurado por petición
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(message)s",
@@ -42,7 +41,6 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Carga única en memoria (Singleton session) para evitar cold-start por petición
 _session: ort.InferenceSession | None = None
 
 
@@ -75,6 +73,17 @@ def preprocess_image(image_bytes: bytes) -> np.ndarray:
         raise ValueError("El archivo enviado no es una imagen válida.") from exc
 
 
+@app.get("/")
+def root() -> dict[str, Any]:
+    """Información básica y enlaces de documentación del servicio."""
+    return {
+        "service": "API Inferencia Rayos X - Grupo 1 (TIEL26)",
+        "docs": "/docs",
+        "health": "/health",
+        "predict": "/predict",
+    }
+
+
 @app.get("/health")
 def health_check() -> dict[str, Any]:
     """Endpoint de salud del servicio y verificación del motor ONNX Runtime."""
@@ -93,7 +102,7 @@ def health_check() -> dict[str, Any]:
 
 
 @app.post("/predict")
-async def predict(file: UploadFile = File(...)) -> dict[str, Any]:
+async def predict(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]:
     """Recibe una radiografía de tórax (JPEG/PNG) y retorna la predicción con su latencia."""
     t_start = time.perf_counter()
 

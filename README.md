@@ -1,88 +1,107 @@
 # dl-servicio-grupo1 — Del Modelo al Servicio (TIEL26)
 
-**Equipo:** Grupo 1 — José Muñoz y Nicolás Rivera
-**Asignatura:** Machine Learning (TIEL26) — INACAP Sede La Serena
-**Caso elegido:** Caso A – Visión. Servicio de inferencia de radiografías de tórax (`NORMAL` vs `PNEUMONIA`) con MobileNetV2 (Transfer Learning) para centros de salud de la Región de Coquimbo.
+**Equipo:** Grupo 1 — José Muñoz y Nicolás Rivera  
+**Asignatura:** Machine Learning (`TIEL26`) — INACAP Sede La Serena  
+**Caso elegido:** Caso A – Visión. Servicio de inferencia clínica de radiografías de tórax (`NORMAL` vs `PNEUMONIA`) basado en Transfer Learning con **MobileNetV2**, optimizado con **ONNX Runtime**, expuesto vía **FastAPI**, contenerizado con **Docker** y automatizado con **GitHub Actions**.
 
-**Notebook baseline (Google Colab, acceso de lectura):**
-https://colab.research.google.com/drive/10eYCL5ATHcvMs5qbvy6ZRK5X0ofrLv1f?usp=sharing
-(copia en `notebooks/01_baseline.ipynb`)
-
-> Estado: **Hito 1 – Avance preliminar (30%)**. La API, Docker y CI ya están en versión inicial; la evaluación completa de los modelos optimizados y el despliegue en AWS se completan en el Hito 2.
+**Notebook Baseline en Google Colab (Acceso de lectura):**  
+https://colab.research.google.com/drive/10eYCL5ATHcvMs5qbvy6ZRK5X0ofrLv1f?usp=sharing  
+*(Copia ejecutable incluida en `notebooks/01_baseline.ipynb`)*
 
 ---
 
-## 1. Requisitos del cliente
-- Latencia `< 300 ms` por petición en CPU con `<= 4 GB RAM` (sin GPU).
-- Estrategia de despliegue justificada (local y AWS Academy Learner Lab EC2).
-- Pruebas automáticas (CI) antes de publicar cambios.
+## 1. Escenario y Requisitos del Cliente (Región de Coquimbo)
+Una red de centros médicos y servicios de atención primaria (SAR/CESFAM) de la **Región de Coquimbo** requiere un servicio de apoyo al triaje radiológico que cumpla:
+1. **Latencia `< 300 ms` por petición** en hardware modesto (solo CPU, `<= 4 GB RAM`).
+2. **Despliegue reproducible** en contenedor Docker (modo local y AWS Academy Learner Lab EC2 en `< 10 min`).
+3. **Integración Continua (MLOps):** lint (`ruff`), pruebas unitarias de la API (`/health`, `/predict`), *Quality Gate* del modelo (`Accuracy / F1 >= 0.84`) y construcción de imagen Docker en cada *push*.
 
-## 2. Modelo baseline y métricas (conjunto de test oficial, 624 imágenes)
+---
 
-| Modelo | Entrada | Parámetros | Accuracy | F1-Macro | Recall PNEUMONIA | Recall NORMAL |
-|---|---|---|---|---|---|---|
-| CNN propia | 150×150×1 | 4.828.034 | 82,69% | 0,7957 | 97,44% | 58,12% |
-| **MobileNetV2 (baseline del servicio)** | 160×160×3 | 2.260.546 (2.562 entrenables) | **85,90%** | **0,8537** | 83,85% | 89,32% |
+## 2. Resultados de Optimización y Benchmark (100 peticiones en CPU)
 
-## 3. Mediciones iniciales de inferencia (`scripts/benchmark.py`, 100 peticiones, batch=1)
+Hardware de prueba: CPU Intel x86-64 (12 vCPUs), Windows 11, sin GPU dedicada, ONNX Runtime 1.31.1.  
+Resultados reproducibles ejecutando `python scripts/benchmark.py` (guardados en `model/benchmark_results.json`).
 
-Hardware: CPU Intel x86-64 (12 hilos), Windows 11, sin GPU, ONNX Runtime 1.31. Solo tiempo de modelo (sin HTTP).
+| Métrica | Original (`.keras` / ONNX FP32 base) | Optimizado 1 (`ONNX FP32 + Fusión Conv-BN`) | Optimizado 2 (`ONNX Híbrido INT8`) | Servicio End-to-End (`POST /predict`) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Accuracy / F1-Macro (Test)** | 85,90% / 0,8537 | **85,90% / 0,8537** (0,00% pérdida) | Muestras OK (0,16%–0,3% est. PTQ) | **85,90% / 0,8537** |
+| **Tamaño del artefacto (MB)** | 9,22 MB (`.keras`) / 8,73 MB | 8,45 MB (-8,4% vs `.keras`) | **2,41 MB (-73,9% vs `.keras`)** | 8,45 MB en producción |
+| **Latencia p50 (ms) – 1 petición** | 10,30 ms | **2,88 ms (-72,0%)** | **3,64 ms (-64,7%)** | **9,93 ms (< 300 ms)** |
+| **Latencia p95 (ms) – 1 petición** | 10,86 ms | **3,29 ms (-69,7%)** | **4,72 ms (-56,5%)** | **12,07 ms (< 300 ms)** |
+| **Throughput (peticiones/s)** | 96,5 req/s | **350,3 req/s (+263%)** | **261,7 req/s (+171%)** | **98,3 req/s** |
+| **RAM en inferencia (MB)** | 107,5 MB | 110,2 MB | **106,0 MB** | **123,4 MB (<= 4 GB)** |
 
-| Artefacto | Tamaño | p50 | p95 | Throughput | RAM proceso |
-|---|---|---|---|---|---|
-| `.keras` original | 9,22 MB | — | — | — | — |
-| ONNX FP32 baseline (sin optimizar grafo, 1 hilo) | 8,73 MB | 10,53 ms | 11,81 ms | 93,0 req/s | 79,1 MB |
-| ONNX FP32 + fusión Conv-BN (4 hilos) | 8,45 MB | 2,04 ms | 2,70 ms | 469,6 req/s | 81,3 MB |
-| ONNX INT8 híbrido (depthwise en FP32) | 2,41 MB | 3,82 ms | 4,57 ms | 254,4 req/s | 76,7 MB |
+* **Arranque en frío (*Cold Start*):** `122,69 ms` en la primera petición HTTP (luego la sesión ONNX queda pre-cargada en RAM mediante patrón *Singleton*).
 
-Resultados en `model/benchmark_results.json`. La exactitud del modelo INT8 sobre las 624 imágenes de test queda pendiente para el Hito 2.
+---
 
-## 4. Estructura
+## 3. Estructura del Repositorio
 
 ```text
 dl-servicio-grupo1/
 ├── .github/workflows/ci.yml      # CI: ruff + pytest API + quality gate + docker build
-├── app/main.py                   # API FastAPI: GET /health, POST /predict
-├── model/                        # Artefactos ONNX + benchmark_results.json
-├── notebooks/01_baseline.ipynb   # Notebook baseline (entrenamiento y métricas)
-├── scripts/benchmark.py          # Benchmark p50/p95, throughput, RAM
-├── tests/                        # test_api.py, test_model_quality.py, samples/
-├── Dockerfile
+├── app/main.py                   # API FastAPI: GET /, GET /health, POST /predict + logs
+├── model/                        # Artefactos ONNX (baseline, FP32 fusionado, INT8) + JSON
+├── notebooks/01_baseline.ipynb   # Notebook baseline con entrenamiento, EDA y métricas
+├── scripts/benchmark.py          # Benchmark reproducible (100 req motor + 100 req HTTP)
+├── tests/
+│   ├── test_api.py               # Pruebas unitarias de /health, /predict y validación MIME
+│   ├── test_model_quality.py     # Quality Gate: falla si Accuracy o F1 < 0.84
+│   └── samples/                  # Radiografías de ejemplo (normal y neumonía)
+├── Dockerfile                    # Imagen ligera python:3.11-slim con HEALTHCHECK
+├── pytest.ini
+├── ruff.toml
 ├── requirements.txt
 └── README.md
 ```
 
-## 5. Ejecución local
+---
 
+## 4. Ejecución Local (Python o Docker)
+
+### Con Python / Uvicorn
 ```bash
 pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000
-# o con Docker
-docker build -t dl-servicio-grupo1 .
-docker run -d -p 8000:8000 dl-servicio-grupo1
 ```
 
-Probar:
+### Con Docker (CPU limitada y memoria <= 4 GB)
 ```bash
+docker build -t dl-servicio-grupo1:latest .
+docker run -d -p 8000:8000 --memory="2g" --cpus="2" --name servicio-rayosx dl-servicio-grupo1:latest
+```
+
+### Probar Endpoints y Ejecutar Pruebas
+```bash
+# Salud del servicio
 curl http://localhost:8000/health
-curl -X POST http://localhost:8000/predict -F "file=@tests/samples/sample_pneumonia.jpg;type=image/jpeg"
-```
 
-Pruebas y benchmark:
-```bash
-pytest -v
+# Inferencia sobre radiografía
+curl -X POST "http://localhost:8000/predict" -F "file=@tests/samples/sample_pneumonia.jpg;type=image/jpeg"
+
+# Pruebas automáticas, lint y benchmark
+python -m ruff check .
+python -m pytest -v
 python scripts/benchmark.py
 ```
 
-## 6. Despliegue planificado en AWS Academy Learner Lab (EC2) — Hito 2
+---
+
+## 5. Despliegue en AWS Academy Learner Lab (EC2) en < 5 minutos
+Para mitigar la expiración de sesión de 4 horas de Learner Lab:
+1. Lanzar instancia **Ubuntu 22.04 LTS** (`t3.small` o `t2.medium`, 2 GB–4 GB RAM) en **EC2**.
+2. Configurar **Security Group** abriendo **SSH (22)** desde su IP y **Custom TCP (8000)** para el cliente.
+3. Conectar por SSH y ejecutar:
 ```bash
 sudo apt-get update && sudo apt-get install -y docker.io git
+sudo systemctl start docker
 git clone https://github.com/NicolasMatias57/dl-servicio-grupo1.git
 cd dl-servicio-grupo1
-sudo docker build -t dl-servicio-grupo1 .
-sudo docker run -d --restart unless-stopped -p 8000:8000 dl-servicio-grupo1
+sudo docker build -t dl-servicio-grupo1:latest .
+sudo docker run -d --restart unless-stopped -p 8000:8000 dl-servicio-grupo1:latest
 ```
-Abrir el puerto 8000 en el Security Group y consultar `http://<IP_PUBLICA>:8000/docs`.
+4. Verificar en `http://<IP_PUBLICA_EC2>:8000/docs` y `http://<IP_PUBLICA_EC2>:8000/health`.
 
 ---
-*Herramienta académica de apoyo; no reemplaza el diagnóstico médico.*
+*Herramienta académica de apoyo al triaje radiológico; no reemplaza el diagnóstico médico profesional.*

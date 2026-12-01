@@ -3,31 +3,41 @@
   "baseline_unfused_fp32": {
     "artifact": "mobilenetv2_baseline_fp32.onnx",
     "size_mb": 8.73,
-    "p50_ms": 10.53,
-    "p95_ms": 11.81,
-    "mean_ms": 10.76,
-    "throughput_req_s": 93.0,
-    "ram_mb": 79.1,
+    "p50_ms": 10.3,
+    "p95_ms": 10.86,
+    "mean_ms": 10.36,
+    "throughput_req_s": 96.5,
+    "ram_mb": 107.5,
     "n_requests": 100
   },
   "optimized_fused_fp32": {
     "artifact": "mobilenetv2_opt_fp32.onnx",
     "size_mb": 8.45,
-    "p50_ms": 2.04,
-    "p95_ms": 2.7,
-    "mean_ms": 2.13,
-    "throughput_req_s": 469.6,
-    "ram_mb": 81.3,
+    "p50_ms": 2.88,
+    "p95_ms": 3.29,
+    "mean_ms": 2.85,
+    "throughput_req_s": 350.3,
+    "ram_mb": 110.2,
     "n_requests": 100
   },
   "optimized_quantized_int8": {
     "artifact": "mobilenetv2_quant_int8.onnx",
     "size_mb": 2.41,
-    "p50_ms": 3.82,
-    "p95_ms": 4.57,
-    "mean_ms": 3.93,
-    "throughput_req_s": 254.4,
-    "ram_mb": 76.7,
+    "p50_ms": 3.64,
+    "p95_ms": 4.72,
+    "mean_ms": 3.82,
+    "throughput_req_s": 261.7,
+    "ram_mb": 106.0,
+    "n_requests": 100
+  },
+  "api_end_to_end": {
+    "endpoint": "POST /predict (end-to-end FastAPI + PIL + ONNX)",
+    "cold_start_ms": 122.69,
+    "p50_ms": 9.93,
+    "p95_ms": 12.07,
+    "mean_ms": 10.17,
+    "throughput_req_s": 98.3,
+    "ram_mb": 123.4,
     "n_requests": 100
   }
 }

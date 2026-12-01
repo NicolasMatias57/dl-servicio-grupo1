@@ -44,9 +44,11 @@ def run_demo(image_path: str, base_url: str) -> None:
         print(json.dumps(data, indent=2, ensure_ascii=False))
 
         if r_pred.status_code == 200:
+            sla_ok = "CUMPLE" if data["meets_sla_under_300ms"] else "NO CUMPLE"
+            conf_pct = data["confidence"] * 100
             print("\n" + "-" * 68)
-            print(f" RESULTADO CLÍNICO : {data['prediction']} (Confianza: {data['confidence']*100:.2f}%)")
-            print(f" LATENCIA SERVIDOR : {data['latency_ms']} ms  |  SLA < 300 ms: {'CUMPLE' if data['meets_sla_under_300ms'] else 'NO CUMPLE'}")
+            print(f" RESULTADO CLÍNICO : {data['prediction']} (Confianza: {conf_pct:.2f}%)")
+            print(f" LATENCIA SERVIDOR : {data['latency_ms']} ms  |  SLA < 300 ms: {sla_ok}")
             print("-" * 68)
 
 
